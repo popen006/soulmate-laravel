@@ -1,0 +1,23 @@
+{
+  "name": "soulmate-laravel",
+  "version": "1.0.0",
+  "description": "Soulmate Laravel project with React frontend",
+  "scripts": {
+    "dev": "npm run dev --prefix soulmate-react",
+    "dev:backend": "cd soulmate-react/backend && node server.js",
+    "dev:full": "concurrently \"npm run dev:backend\" \"npm run dev\"",
+    "build": "npm run build --prefix soulmate-react",
+    "install:frontend": "npm install --prefix soulmate-react",
+    "install:backend": "npm install --prefix soulmate-react/backend"
+  },
+  "keywords": [
+    "laravel",
+    "react",
+    "vite"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
