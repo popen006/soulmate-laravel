@@ -4,61 +4,114 @@ const router = express.Router();
 const { executeQuery } = require('../config/database');
 const { generateToken } = require('../middleware/auth');
 
-// Register new user
-router.post('/register', async (req, res) => {
+// Register new customer (signup)
+router.post('/signup', async (req, res) => {
   try {
-    const { username, email, password, full_name } = req.body;
+    const { full_name, username, email, password, phone, address, gender, birthdate } = req.body;
 
     // Validate required fields
-    if (!username || !email || !password) {
+    if (!full_name || !username || !email || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Username, email, and password are required'
+        message: 'Full name, username, email, and password are required'
       });
     }
 
-    // Check if user already exists
-    const checkUserResult = await executeQuery('SELECT * FROM users WHERE username = ? OR email = ?', [username, email]);
-    if (checkUserResult.success && checkUserResult.data.length > 0) {
+    // Validate name format (letters and spaces only)
+    if (!/^[a-zA-Z\s]+$/.test(full_name)) {
       return res.status(400).json({
         success: false,
-        message: 'Username or email already exists'
+        message: 'Name should contain only letters and spaces'
       });
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid email address'
+      });
+    }
+
+    // Validate password length
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters long'
+      });
+    }
+
+    // Validate address
+    if (!address || address.trim() === '') {
+      return res.status(400).json({
+        success: false,
+        message: 'Address is required'
+      });
+    }
+
+    // Validate gender
+    if (!gender || (gender !== 'Male' && gender !== 'Female')) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select a valid gender'
+      });
+    }
+
+    // Validate birthdate
+    if (!birthdate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Birth date is required'
+      });
+    }
+
+    // Check if birthdate is in the future
+    const birthDateObj = new Date(birthdate);
+    const today = new Date();
+    if (birthDateObj > today) {
+      return res.status(400).json({
+        success: false,
+        message: 'Birth date cannot be in the future'
+      });
+    }
+
+    // Check if customer already exists
+    const checkCustomerResult = await executeQuery('SELECT * FROM customers WHERE username = ? OR email = ?', [username, email]);
+    if (checkCustomerResult.success && checkCustomerResult.data.length > 0) {
+      const existingCustomer = checkCustomerResult.data[0];
+      if (existingCustomer.username === username) {
+        return res.status(400).json({
+          success: false,
+          message: 'Username already exists'
+        });
+      } else {
+        return res.status(400).json({
+          success: false,
+          message: 'Email already exists'
+        });
+      }
     }
 
     // Hash password
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(password, saltRounds);
 
-    // Create user
+    // Create customer
     const result = await executeQuery(
-      'INSERT INTO users (username, email, password, full_name, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())',
-      [username, email, hashedPassword, full_name || null]
+      'INSERT INTO customers (full_name, username, email, password, phone, address, gender, birthdate, role, status, date_created, last_login) VALUES (?, ?, ?, ?, ?, ?, ?, ?, "customer", "active", NOW(), NULL)',
+      [full_name, username, email, hashedPassword, phone || null, address || null, gender || null, birthdate || null]
     );
 
     if (result.success) {
-      // Get the created user (without password)
-      const userResult = await executeQuery('SELECT id, username, email, full_name, created_at FROM users WHERE id = ?', [result.data.insertId]);
-      
-      // Generate JWT token
-      const token = generateToken({
-        id: userResult.data[0].id,
-        username: userResult.data[0].username,
-        email: userResult.data[0].email
-      });
-
       res.status(201).json({
         success: true,
-        message: 'User registered successfully',
-        data: {
-          user: userResult.data[0],
-          token: token
-        }
+        message: 'Account created successfully'
       });
     } else {
       res.status(500).json({
         success: false,
-        message: 'Failed to register user',
+        message: 'Failed to create account',
         error: result.error
       });
     }
@@ -71,7 +124,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// Login user
+// Login customer
 router.post('/login', async (req, res) => {
   try {
     const { username, password } = req.body;
@@ -84,50 +137,91 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    // Find user
-    const result = await executeQuery('SELECT * FROM users WHERE username = ?', [username]);
+    // Find customer
+    const result = await executeQuery('SELECT * FROM customers WHERE username = ?', [username]);
     
     if (result.success && result.data.length > 0) {
-      const user = result.data[0];
+      const customer = result.data[0];
       
-      // Check password
-      const isPasswordValid = await bcrypt.compare(password, user.password);
+      // Check password - handle both plain text and hashed passwords
+      let isPasswordValid = false;
+      
+      // Check if the stored password looks like a bcrypt hash (starts with $2a$, $2b$, or $2y$)
+      const isHashedPassword = customer.password && 
+        (customer.password.startsWith('$2a$') || 
+         customer.password.startsWith('$2b$') || 
+         customer.password.startsWith('$2y$'));
+      
+      if (isHashedPassword) {
+        // Try bcrypt comparison for properly hashed passwords
+        try {
+          isPasswordValid = await bcrypt.compare(password, customer.password);
+        } catch (bcryptError) {
+          isPasswordValid = false;
+        }
+      } else {
+        // Direct comparison for plain text passwords (legacy data)
+        isPasswordValid = password === customer.password;
+        
+        // If plain text comparison works, hash the password for future logins
+        if (isPasswordValid) {
+          const saltRounds = 10;
+          const hashedPassword = await bcrypt.hash(password, saltRounds);
+          await executeQuery('UPDATE customers SET password = ? WHERE customer_id = ?', [hashedPassword, customer.customer_id]);
+        }
+      }
       
       if (isPasswordValid) {
+        // Update last_login
+        await executeQuery('UPDATE customers SET last_login = NOW() WHERE customer_id = ?', [customer.customer_id]);
+        
         // Generate JWT token
-        const token = generateToken({
-          id: user.id,
-          username: user.username,
-          email: user.email
+        const jwt = require('jsonwebtoken');
+        const dotenv = require('dotenv');
+        const path = require('path');
+        
+        // Load .env from the backend directory
+        dotenv.config({ path: path.join(__dirname, '../.env') });
+        
+        const token = jwt.sign({
+          id: customer.customer_id,
+          username: customer.username,
+          email: customer.email
+        }, process.env.JWT_SECRET, {
+          expiresIn: process.env.JWT_EXPIRES_IN || '7d'
         });
 
-        // Return user info (without password) and token
-        const userResponse = {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          full_name: user.full_name,
-          created_at: user.created_at
+        // Return customer info (without password) and token
+        const customerResponse = {
+          id: customer.customer_id,
+          full_name: customer.full_name,
+          username: customer.username,
+          email: customer.email,
+          phone: customer.phone,
+          address: customer.address,
+          status: customer.status,
+          date_created: customer.date_created,
+          last_login: customer.last_login,
+          gender: customer.gender,
+          birthdate: customer.birthdate
         };
 
         res.json({
           success: true,
           message: 'Login successful',
-          data: {
-            user: userResponse,
-            token: token
-          }
+          data: customerResponse,
+          token: token
         });
       } else {
         res.status(401).json({
           success: false,
-          message: 'Invalid credentials'
+          message: 'Invalid password'
         });
       }
     } else {
       res.status(401).json({
         success: false,
-        message: 'Invalid credentials'
+        message: 'Username not found'
       });
     }
   } catch (error) {
@@ -158,8 +252,8 @@ router.get('/me', async (req, res) => {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
-    // Get user info
-    const result = await executeQuery('SELECT id, username, email, full_name, created_at FROM users WHERE id = ?', [decoded.id]);
+    // Get customer info from customers table
+    const result = await executeQuery('SELECT customer_id as id, username, email, full_name, date_created as created_at FROM customers WHERE customer_id = ?', [decoded.id]);
     
     if (result.success && result.data.length > 0) {
       res.json({

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { databaseAPI } from '../services/api';
 
 const DatabaseExample = () => {
@@ -6,8 +6,6 @@ const DatabaseExample = () => {
   const [inventory, setInventory] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [dbConfig, setDbConfig] = useState(null);
-
 
   const testConnection = async () => {
     setLoading(true);
@@ -47,10 +45,10 @@ const DatabaseExample = () => {
 
   const addSampleProduct = async () => {
     const sampleProduct = {
-      name: 'Kimchi',
-      description: 'Traditional Korean fermented vegetables',
+      product_name: 'Kimchi',
+      remarks: 'Traditional Korean fermented vegetables',
       price: 5.99,
-      category: 'Food',
+      category_id: 1,
       stock: 50
     };
 
@@ -95,23 +93,6 @@ const DatabaseExample = () => {
     <div style={{ padding: '20px' }}>
       <h1>Database Connection Example</h1>
       
-      {/* Database Configuration Display */}
-      {dbConfig && (
-        <div style={{ 
-          backgroundColor: '#f0f0f0', 
-          padding: '15px', 
-          borderRadius: '8px', 
-          marginBottom: '20px' 
-        }}>
-          <h3>Database Configuration</h3>
-          <p><strong>Host:</strong> {dbConfig.host}</p>
-          <p><strong>Port:</strong> {dbConfig.port}</p>
-          <p><strong>User:</strong> {dbConfig.user}</p>
-          <p><strong>Database:</strong> {dbConfig.database}</p>
-          <p><strong>JWT Secret:</strong> {dbConfig.jwtSecret}</p>
-          <p><strong>JWT Expires In:</strong> {dbConfig.jwtExpiresIn}</p>
-        </div>
-      )}
 
       {/* Actions */}
       <div style={{ marginBottom: '20px' }}>
@@ -206,11 +187,13 @@ const DatabaseExample = () => {
                 borderRadius: '8px',
                 backgroundColor: '#fff'
               }}>
-                <h4>{product.name || 'Unnamed Product'}</h4>
-                <p>{product.description || 'No description available'}</p>
-                <p><strong>Price:</strong> ${product.price || 'N/A'}</p>
-                <p><strong>Category:</strong> {product.category || 'N/A'}</p>
+                <h4>#{product.product_id} - {product.product_name || 'Unnamed Product'}</h4>
+                <p><strong>Description:</strong> {product.remarks || 'No description available'}</p>
+                <p><strong>Price:</strong> ₱{product.price || 'N/A'}</p>
+                <p><strong>Category ID:</strong> {product.category_id || 'N/A'}</p>
                 <p><strong>Stock:</strong> {product.stock || 'N/A'}</p>
+                <p><strong>Status:</strong> {product.status || 'N/A'}</p>
+                <p><strong>Added:</strong> {product.date_added || 'N/A'}</p>
               </div>
             ))}
           </div>
@@ -256,7 +239,7 @@ const DatabaseExample = () => {
         <p>
           This example demonstrates how to connect to your MySQL database using the configuration 
           from your <code>.env</code> file. The React app makes API calls to a backend server 
-          (running on port {dbConfig?.port || 3306}) which handles the actual database connection.
+          which handles the actual database connection.
         </p>
         <p>
           <strong>Note:</strong> React applications cannot connect directly to databases for security reasons. 
